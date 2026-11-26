@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Space Blaster — משחק יריות</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#080d1c;color:#f4f6ff;font-family:Arial,sans-serif;min-height:100vh;display:grid;place-items:center;padding:18px}
+  .wrap{width:min(920px,100%);text-align:center}
+  h1{margin:0 0 8px;font-size:clamp(2rem,5vw,3.2rem);color:#a995ff}
+  p{color:#b8c2df;margin:8px 0 16px;line-height:1.5}
+  .hud{display:flex;justify-content:center;gap:22px;flex-wrap:wrap;margin:12px 0;font-size:1.1rem}
+  .hud strong{color:#9fffe0}
+  canvas{display:block;width:100%;max-width:800px;height:auto;margin:auto;border:2px solid #46517e;border-radius:16px;background:#070b18;box-shadow:0 12px 40px #0008;touch-action:none}
+  .controls{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+  button{border:0;border-radius:10px;padding:12px 20px;background:#7558ef;color:white;font-size:1rem;font-weight:bold;cursor:pointer}
+  button:hover{filter:brightness(1.15)}
+  .hint{font-size:.92rem;color:#929fbe}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🚀 SPACE BLASTER</h1>
+  <p>הגן על החללית שלך, התחמק מאסטרואידים והשמד את האויבים!</p>
+  <div class="hud">
+    <span>ניקוד: <strong id="score">0</strong></span>
+    <span>חיים: <strong id="lives">3</strong></span>
+    <span>שיא: <strong id="best">0</strong></span>
+  </div>
+  <canvas id="game" width="800" height="500" aria-label="משחק יריות בחלל"></canvas>
+  <div class="controls">
+    <button id="start">התחל משחק</button>
+    <button id="left">◀ שמאלה</button>
+    <button id="fire">🔥 ירי</button>
+    <button id="right">ימינה ▶</button>
+  </div>
+  <p class="hint">מחשב: חצים או A/D לתנועה, רווח לירי. בטלפון: השתמשו בכפתורים או געו במסך.</p>
+</div>
+<script>
+(() => {
+ const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+ const scoreEl=document.getElementById('score'),livesEl=document.getElementById('lives'),bestEl=document.getElementById('best');
+ let score=0,lives=3,running=false,gameOver=false,keys={},bullets=[],enemies=[],stars=[],lastSpawn=0,lastShot=0,frame=0;
+ let best=0; try{best=Number(localStorage.getItem('spaceBlasterBest')||0)}catch(e){}
+ bestEl.textContent=best;
+ const ship={x:400,y:445,w:42,h:38,speed:6};
+ for(let i=0;i<100;i++) stars.push({x:Math.random()*800,y:Math.random()*500,s:Math.random()*2+0.5,v:Math.random()*1.5+0.3});
+ function reset(){score=0;lives=3;bullets=[];enemies=[];ship.x=400;running=true;gameOver=false;lastSpawn=0;lastShot=0;scoreEl.textContent=0;livesEl.textContent=3}
+ function drawShip(){
+   ctx.save();ctx.translate(ship.x,ship.y);
+   ctx.fillStyle='#65f5d2';ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(20,17);ctx.lineTo(0,9);ctx.lineTo(-20,17);ctx.closePath();ctx.fill();
+   ctx.fillStyle='#9b83ff';ctx.beginPath();ctx.arc(0,1,6,0,Math.PI*2);ctx.fill();
+   ctx.fillStyle='#ffb35c';ctx.beginPath();ctx.moveTo(-8,17);ctx.lineTo(0,29+Math.random()*5);ctx.lineTo(8,17);ctx.fill();ctx.restore();
+ }
+ function drawEnemy(e){ctx.fillStyle=e.type===0?'#ff668b':'#ffb45f';ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,Math.PI*2);ctx.fill();ctx.fillStyle='#401b39';ctx.beginPath();ctx.arc(e.x-e.r*.3,e.y-2,3,0,Math.PI*2);ctx.arc(e.x+e.r*.3,e.y-2,3,0,Math.PI*2);ctx.fill();}
+ function shoot(){if(!running)return;const now=performance.now();if(now-lastShot<190)return;lastShot=now;bullets.push({x:ship.x,y:ship.y-24,v:8});}
+ function spawn(){const r=16+Math.random()*12;enemies.push({x:r+Math.random()*(800-2*r),y:-r,r,v:1.5+Math.random()*1.4+score/500,type:Math.random()<.5?0:1});}
+ function hit(a,b){return Math.hypot(a.x-b.x,a.y-b.y)<(a.r||8)+(b.r||16);}
+ function update(){
+   frame++;
+   stars.forEach(s=>{s.y+=s.v;if(s.y>500){s.y=0;s.x=Math.random()*800}});
+   if(keys.ArrowLeft||keys.a||keys.A)ship.x-=ship.speed;
+   if(keys.ArrowRight||keys.d||keys.D)ship.x+=ship.speed;
+   ship.x=Math.max(24,Math.min(776,ship.x));
+   if(keys[' '])shoot();
+   bullets.forEach(b=>b.y-=b.v);bullets=bullets.filter(b=>b.y>-10);
+   if(frame-lastSpawn>Math.max(24,65-score/20)){spawn();lastSpawn=frame}
+   enemies.forEach(e=>e.y+=e.v);
+   for(let i=enemies.length-1;i>=0;i--){
+     const e=enemies[i];
+     if(hit({x:ship.x,y:ship.y,r:16},e)){enemies.splice(i,1);lives--;livesEl.textContent=lives;continue}
+     if(e.y-e.r>500){enemies.splice(i,1);lives--;livesEl.textContent=lives;continue}
+     for(let j=bullets.length-1;j>=0;j--)if(hit(bullets[j],e)){bullets.splice(j,1);enemies.splice(i,1);score+=10;scoreEl.textContent=score;break}
+   }
+   if(lives<=0){running=false;gameOver=true;if(score>best){best=score;bestEl.textContent=best;try{localStorage.setItem('spaceBlasterBest',best)}catch(e){}}}
+ }
+ function draw(){
+   ctx.clearRect(0,0,800,500);
+   ctx.fillStyle='#070b18';ctx.fillRect(0,0,800,500);
+   ctx.fillStyle='#dce7ff';stars.forEach(s=>{ctx.globalAlpha=.35+s.s/4;ctx.fillRect(s.x,s.y,s.s,s.s)});ctx.globalAlpha=1;
+   bullets.forEach(b=>{ctx.fillStyle='#9fffe0';ctx.fillRect(b.x-3,b.y-10,6,15)});
+   enemies.forEach(drawEnemy);if(running||!gameOver)drawShip();
+   if(!running){ctx.fillStyle='#080d1ccc';ctx.fillRect(0,0,800,500);ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font='bold 42px Arial';ctx.fillText(gameOver?'המשחק הסתיים!':'מוכנים לקרב?',400,220);ctx.font='24px Arial';ctx.fillStyle='#bdb3ff';ctx.fillText(gameOver?`הניקוד שלך: ${score}`:'לחצו על "התחל משחק" כדי להתחיל',400,265)}
+ }
+ function loop(){if(running)update();draw();requestAnimationFrame(loop)}
+ document.getElementById('start').addEventListener('click',reset);
+ window.addEventListener('keydown',e=>{keys[e.key]=true;if(e.key===' ')e.preventDefault()});
+ window.addEventListener('keyup',e=>keys[e.key]=false);
+ function holdButton(id,key){const b=document.getElementById(id);b.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[key]=false))}
+ holdButton('left','ArrowLeft');holdButton('right','ArrowRight');holdButton('fire',' ');
+ canvas.addEventListener('pointermove',e=>{if(e.buttons){const r=canvas.getBoundingClientRect();ship.x=(e.clientX-r.left)*800/r.width}});
+ canvas.addEventListener('pointerdown',()=>shoot());
+ draw();loop();
+})();
+</script>
+</body>
+</html>
